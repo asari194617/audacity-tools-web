@@ -8,6 +8,10 @@ export const paths = {
   api: "/api/v1",
   guides: "/api/v1/guides",
   register: "/api/v1/agent-registration",
+  identity: "/agent/identity",
+  token: "/oauth2/token",
+  resourceMetadata: "/.well-known/oauth-protected-resource",
+  issuerMetadata: "/.well-known/oauth-authorization-server",
   health: "/api/v1/health",
   search: "/.well-known/search",
   mcp: "/mcp",
@@ -20,7 +24,8 @@ export const paths = {
 };
 
 export const agentRoutes = [
-  paths.api, paths.guides, paths.register, paths.health, paths.search, paths.mcp, paths.a2a,
+  paths.api, paths.guides, paths.register, paths.identity, paths.token,
+  paths.health, paths.search, paths.mcp, paths.a2a,
 ];
 
 export const searchDiscovery = {
@@ -42,5 +47,9 @@ export const discoveryLinks = [
 
 export const scope = "guides:read";
 export const tokenLifetime = 900;
+export const assertionLifetime = 120;
+export const jwtBearerGrant = "urn:ietf:params:oauth:grant-type:jwt-bearer";
+export const apiAudience = new URL(paths.api, siteOrigin).href;
+export const tokenAudience = new URL(paths.token, siteOrigin).href;
 export const maxQueryLength = 240;
 export const mcpName = "com.asari194617.audacity-tools/guides";

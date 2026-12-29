@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { SignJWT } from "jose";
-import { mcpName, paths, scope, siteOrigin, tokenLifetime } from "../agent-config.mjs";
+import { jwtBearerGrant, mcpName, paths, scope, siteOrigin, tokenLifetime } from "../agent-config.mjs";
 import worker from "../.cloudflare/output/v1/workers/default/bundle/worker.mjs";
 
 const assets = new URL("../.cloudflare/output/v1/workers/default/assets/", import.meta.url);
@@ -55,6 +55,26 @@ test("anonymous registration issues a scoped token and the guides reject bad cre
     .setIssuer(siteOrigin).setAudience(siteOrigin + "/other")
     .setIssuedAt().setExpirationTime("1m").setJti("test").sign(secret);
   assert.equal((await authorized(wrongAudience)).status, 401);
+});
+
+test("Auth.md metadata leads to an assertion exchange for a guide token", async () => {
+  const resource = await jsonAsset(paths.resourceMetadata);
+  const issuer = await jsonAsset(paths.issuerMetadata);
+  assert.deepEqual(resource.authorization_servers, [issuer.issuer]);
+  const identity = await fetchRoute(new URL(issuer.agent_auth.identity_endpoint).pathname, post({ type: "anonymous" }));
+  const { identity_assertion } = await identity.json();
+  assert.equal(identity.status, 200);
+  const exchange = (assertion) => fetchRoute(new URL(issuer.token_endpoint).pathname, {
+    method: "POST",
+    body: new URLSearchParams({ grant_type: jwtBearerGrant, assertion }),
+  });
+  const resourceRequest = (token) => fetchRoute(paths.guides, { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal((await resourceRequest(identity_assertion)).status, 401);
+  const response = await exchange(identity_assertion);
+  assert.equal(response.status, 200);
+  const { access_token } = await response.json();
+  assert.equal((await resourceRequest(access_token)).status, 200);
+  assert.equal((await exchange(access_token)).status, 400);
 });
 
 test("Search for Agents and A2A return relevant text from the guides", async () => {

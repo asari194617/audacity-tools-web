@@ -2,12 +2,15 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { base64url, jwtVerify, SignJWT } from "jose";
 import { z } from "zod";
-import { maxQueryLength, mcpName, paths, scope, siteOrigin, tokenLifetime, version } from "./agent-config.mjs";
+import {
+  apiAudience, assertionLifetime, jwtBearerGrant, maxQueryLength, mcpName,
+  paths, scope, siteOrigin, tokenAudience, tokenLifetime, version,
+} from "./agent-config.mjs";
 import { guides, searchGuides } from "./guide-search.mjs";
 
 const requestLimit = 8192;
-const apiAudience = new URL(paths.api, siteOrigin).href;
 const querySchema = z.string().trim().min(1).max(maxQueryLength);
+const assertionType = "agent-registration+jwt";
 const publicHeaders = {
   "Content-Type": "text/markdown; charset=utf-8",
   "Cache-Control": "public, max-age=300",
@@ -26,8 +29,8 @@ function methodNotAllowed(allow) {
   return apiJSON({ error: "method_not_allowed" }, 405, { Allow: allow });
 }
 
-async function readJSON(request) {
-  if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+async function readBody(request, mediaType) {
+  if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== mediaType) {
     return { error: 415 };
   }
   if (!request.body) return { error: 400 };
@@ -45,11 +48,21 @@ async function readJSON(request) {
       bytes.set(value, size);
       size += value.length;
     }
-    return { body: JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, size))) };
+    return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, size)) };
   } catch {
     return { error: 400 };
   } finally {
     reader.releaseLock();
+  }
+}
+
+async function readJSON(request) {
+  const { text, error } = await readBody(request, "application/json");
+  if (error) return { error };
+  try {
+    return { body: JSON.parse(text) };
+  } catch {
+    return { error: 400 };
   }
 }
 
@@ -67,16 +80,76 @@ async function registerAgent(request, env) {
   if (body?.method !== "anonymous") return apiJSON({ error: "unsupported_registration_method" }, 400);
   const key = signingKey(env);
   if (!key) return apiJSON({ error: "registration_unavailable" }, 503);
+  return issueAccessToken(key, crypto.randomUUID());
+}
 
+async function issueAccessToken(key, subject) {
   const access_token = await new SignJWT({ scope })
     .setProtectedHeader({ alg: "HS256", typ: "JWT" })
     .setIssuer(siteOrigin)
     .setAudience(apiAudience)
+    .setSubject(subject)
     .setIssuedAt()
     .setExpirationTime(`${tokenLifetime}s`)
     .setJti(crypto.randomUUID())
     .sign(key);
   return apiJSON({ access_token, token_type: "Bearer", expires_in: tokenLifetime, scope });
+}
+
+async function issueIdentity(request, env) {
+  if (request.method !== "POST") return methodNotAllowed("POST");
+  const { body, error } = await readJSON(request);
+  if (error) return apiJSON({ error: "invalid_request" }, error);
+  if (body?.type !== "anonymous") return apiJSON({ error: "unsupported_registration_method" }, 400);
+  const key = signingKey(env);
+  if (!key) return apiJSON({ error: "registration_unavailable" }, 503);
+
+  const registration_id = crypto.randomUUID();
+  const expires = Math.floor(Date.now() / 1000) + assertionLifetime;
+  const identity_assertion = await new SignJWT({ scope })
+    .setProtectedHeader({ alg: "HS256", typ: assertionType })
+    .setIssuer(siteOrigin)
+    .setAudience(tokenAudience)
+    .setSubject(registration_id)
+    .setIssuedAt()
+    .setExpirationTime(expires)
+    .setJti(crypto.randomUUID())
+    .sign(key);
+  return apiJSON({
+    registration_id, registration_type: "anonymous", identity_assertion,
+    assertion_expires: new Date(expires * 1000).toISOString(), pre_claim_scopes: [scope],
+  });
+}
+
+async function exchangeIdentity(request, env) {
+  if (request.method !== "POST") return methodNotAllowed("POST");
+  const { text, error } = await readBody(request, "application/x-www-form-urlencoded");
+  if (error) return apiJSON({ error: "invalid_request" }, error);
+  const params = new URLSearchParams(text);
+  if (params.get("grant_type") !== jwtBearerGrant) return apiJSON({ error: "unsupported_grant_type" }, 400);
+  const assertions = params.getAll("assertion");
+  if (assertions.length !== 1 || !assertions[0] || assertions[0].length > 2048) {
+    return apiJSON({ error: "invalid_request" }, 400);
+  }
+  const requestedScope = params.get("scope");
+  if (requestedScope !== null && requestedScope !== scope) return apiJSON({ error: "invalid_scope" }, 400);
+  const key = signingKey(env);
+  if (!key) return apiJSON({ error: "temporarily_unavailable" }, 503);
+
+  try {
+    const { payload } = await jwtVerify(assertions[0], key, {
+      algorithms: ["HS256"],
+      issuer: siteOrigin,
+      audience: tokenAudience,
+      typ: assertionType,
+      requiredClaims: ["exp", "iat", "jti", "sub"],
+      maxTokenAge: assertionLifetime,
+    });
+    if (payload.scope === scope) return issueAccessToken(key, payload.sub);
+  } catch {
+    // Reject invalid or expired assertions without exposing verifier details.
+  }
+  return apiJSON({ error: "invalid_grant" }, 400);
 }
 
 async function readGuides(request, env) {
@@ -100,7 +173,7 @@ async function readGuides(request, env) {
     }
   }
   return apiJSON({ error: "unauthorized" }, 401, {
-    "WWW-Authenticate": `Bearer realm="audacity-tools-docs", scope="${scope}"`,
+    "WWW-Authenticate": `Bearer realm="audacity-tools-docs", scope="${scope}", resource_metadata="${siteOrigin}${paths.resourceMetadata}"`,
   });
 }
 
@@ -182,6 +255,8 @@ export function handleAgentRoute(request, env, url) {
     case paths.mcp: return handleMcp(request);
     case paths.a2a: return handleA2a(request);
     case paths.register: return registerAgent(request, env);
+    case paths.identity: return issueIdentity(request, env);
+    case paths.token: return exchangeIdentity(request, env);
     case paths.guides: return readGuides(request, env);
   }
   if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed("GET, HEAD");

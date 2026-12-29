@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { discoveryLinks, maxQueryLength, mcpName, paths, scope, siteOrigin, tokenLifetime, version } from "../agent-config.mjs";
+import {
+  apiAudience, discoveryLinks, jwtBearerGrant, maxQueryLength, mcpName,
+  paths, scope, siteOrigin, tokenAudience, tokenLifetime, version,
+} from "../agent-config.mjs";
 
 const url = (path) => new URL(path, siteOrigin).href;
 const rootLink = `<${paths.catalog}>; rel="api-catalog"; type="application/linkset+json"`;
@@ -30,6 +33,36 @@ const guide = {
   required: ["url", "title", "language", "markdown"],
   properties: { url: { type: "string", format: "uri" }, title: text, language: text, markdown: text },
 };
+const protectedResource = {
+  resource: apiAudience,
+  resource_name: "Audacity Tools documentation",
+  authorization_servers: [siteOrigin],
+  scopes_supported: [scope],
+  bearer_methods_supported: ["header"],
+  resource_documentation: url(paths.docs),
+};
+const issuerMetadata = {
+  issuer: siteOrigin,
+  token_endpoint: tokenAudience,
+  grant_types_supported: [jwtBearerGrant],
+  token_endpoint_auth_methods_supported: ["none"],
+  scopes_supported: [scope],
+  agent_auth: {
+    skill: url(paths.auth),
+    identity_endpoint: url(paths.identity),
+    register_uri: url(paths.register),
+    identity_types_supported: ["anonymous"],
+    anonymous: { credential_types_supported: ["access_token"] },
+  },
+};
+const token = {
+  type: "object",
+  required: ["access_token", "token_type", "expires_in", "scope"],
+  properties: {
+    access_token: text, token_type: { const: "Bearer" },
+    expires_in: { const: tokenLifetime }, scope: { const: scope },
+  },
+};
 
 const openapi = {
   openapi: "3.1.0",
@@ -55,18 +88,47 @@ const openapi = {
           properties: { method: { const: "anonymous" } },
         }),
         responses: {
-          200: jsonResponse("Documentation credential", {
-            type: "object",
-            required: ["access_token", "token_type", "expires_in", "scope"],
-            properties: {
-              access_token: text, token_type: { const: "Bearer" },
-              expires_in: { const: tokenLifetime }, scope: { const: scope },
-            },
-          }),
+          200: jsonResponse("Documentation credential", token),
           400: { description: "Invalid request or method" },
           413: { description: "Request too large" },
           415: { description: "Expected application/json" },
           503: { description: "Registration unavailable" },
+        },
+      },
+    },
+    [paths.identity]: {
+      post: {
+        operationId: "registerAnonymousIdentity",
+        requestBody: jsonBody({ type: "object", required: ["type"], properties: { type: { const: "anonymous" } } }),
+        responses: {
+          200: jsonResponse("Short-lived registration assertion", {
+            type: "object",
+            required: ["registration_id", "registration_type", "identity_assertion", "assertion_expires", "pre_claim_scopes"],
+            properties: {
+              registration_id: text, registration_type: { const: "anonymous" },
+              identity_assertion: text, assertion_expires: { type: "string", format: "date-time" },
+              pre_claim_scopes: { type: "array", items: { const: scope } },
+            },
+          }),
+          400: { description: "Invalid request or unsupported identity type" },
+          503: { description: "Registration unavailable" },
+        },
+      },
+    },
+    [paths.token]: {
+      post: {
+        operationId: "exchangeIdentityAssertion",
+        requestBody: {
+          required: true,
+          content: { "application/x-www-form-urlencoded": { schema: {
+            type: "object", required: ["grant_type", "assertion"],
+            properties: { grant_type: { const: jwtBearerGrant }, assertion: text, scope: { const: scope } },
+          } } },
+        },
+        responses: {
+          200: jsonResponse("Documentation credential", token),
+          400: { description: "Invalid grant, assertion, or scope" },
+          503: { description: "Token exchange unavailable" },
         },
       },
     },
@@ -143,6 +205,8 @@ export async function writeAgentDiscovery(output) {
       ],
     }],
     [paths.openapi, openapi],
+    [paths.resourceMetadata, protectedResource],
+    [paths.issuerMetadata, issuerMetadata],
     [paths.mcpCard, {
       $schema: "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
       name: mcpName,
@@ -201,6 +265,12 @@ ${paths.mcpCard}
 
 ${paths.aiCatalog}
   Content-Type: application/ai-catalog+json
+
+${paths.resourceMetadata}
+  Content-Type: application/json
+
+${paths.issuerMetadata}
+  Content-Type: application/json
 
 ${paths.auth}
   Content-Type: text/markdown; charset=utf-8
