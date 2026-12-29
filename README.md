@@ -7,6 +7,7 @@ This repository contains the English and Japanese pages for [Audacity Tools](htt
 Run these commands from the repository root with Node.js 24 LTS and Python 3.
 
 ```sh
+npm ci
 site_output=$(node scripts/build-website.mjs) &&
   python3 -m http.server 8080 --bind 127.0.0.1 --directory "$site_output"
 ```
@@ -20,9 +21,10 @@ Install the [Cloudflare CLI](https://developers.cloudflare.com/cf/get-started/) 
 ```sh
 npm install --global cf@latest
 cf auth login
-site_output=$(node scripts/build-website.mjs) &&
-  cf deploy "$site_output" --dry-run &&
-  cf deploy "$site_output"
+npm ci
+npm run build &&
+  cf deploy --prebuilt --dry-run &&
+  cf deploy --prebuilt
 ```
 
-The [Cloudflare configuration](cloudflare.config.ts) connects the custom domain. The [Japanese deployment and font guide](docs/website.md) explains how to update the self-hosted fonts and how the build prepares response headers.
+The [Cloudflare configuration](cloudflare.config.ts) connects the custom domain. The [Japanese deployment and font guide](docs/website.md) explains the crawl policy, Markdown responses, and how to update the self-hosted fonts.

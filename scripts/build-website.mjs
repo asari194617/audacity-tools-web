@@ -1,15 +1,32 @@
 import { createHash } from "node:crypto";
-import { copyFile, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { copyFile, glob, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { basename, posix } from "node:path";
+import {
+  cleanBuildOutputDir,
+  getWorkerBundleDir,
+  writeAssets,
+  writeRootConfig,
+  writeWorkerConfig,
+} from "@cloudflare/build-output-utils";
+import { loadAndParseConfig } from "@cloudflare/config";
+import TurndownService from "turndown";
 
-const [sourceStyles, sourceScript] = await Promise.all([
+const siteOrigin = "https://audacity-tools.asari194617.com";
+const [sourceStyles, sourceScript, robots] = await Promise.all([
   readFile("site/styles.css", "utf8"),
   readFile("site/copy.js", "utf8"),
+  readFile("site/robots.txt", "utf8"),
 ]);
+const contentSignal = robots.match(/^Content-Signal:[ \t]*(.+)$/im)?.[1].trim();
+if (!contentSignal) {
+  throw new Error("Missing Content-Signal in site/robots.txt");
+}
 
 await mkdir(".cloudflare", { recursive: true });
 const output = await mkdtemp(".cloudflare/site-");
-await Promise.all([mkdir(`${output}/ja`), mkdir(`${output}/fonts`)]);
+await mkdir(`${output}/fonts`);
 await copyFile("site/favicon.png", `${output}/favicon.png`);
+await writeFile(`${output}/robots.txt`, robots);
 
 let styles = sourceStyles;
 const fontPaths = new Map();
@@ -26,8 +43,27 @@ for (const [name, license] of [["open-sans-latin", "open-sans"], ["noto-sans-jp"
 
 const inlineStyles = `\n${styles.replaceAll("\r\n", "\n").trim()}\n`;
 const inlineScript = `\n${sourceScript.replaceAll("\r\n", "\n").trim()}\n`;
-for (const [page, assetPrefix] of [["index.html", "./"], ["ja/index.html", "../"]]) {
+const canonicalUrls = new Set();
+const markdownPages = new Map();
+const turndown = new TurndownService({ headingStyle: "atx", codeBlockStyle: "fenced" });
+turndown.remove(["head", "title", "script", "style", "button"]);
+
+const pages = await Array.fromAsync(glob("**/*.html", { cwd: "site" }));
+for (const page of pages.sort()) {
   const source = await readFile(`site/${page}`, "utf8");
+  const href = source.match(/<link rel="canonical" href="([^"]+)"\s*\/?>/i)?.[1];
+  const canonical = href && URL.parse(href);
+  if (canonical?.origin !== siteOrigin) {
+    throw new Error(`Missing or invalid canonical URL in site/${page}`);
+  }
+  canonicalUrls.add(canonical.href);
+
+  const directory = posix.dirname(page);
+  const route = `/${page.replace(/(^|\/)index\.html$/, "$1").replace(/\.html$/, "")}`;
+  if (canonical.pathname === route) {
+    markdownPages.set(route, `${turndown.turndown(source).trim()}\n`);
+  }
+  const assetPrefix = `${posix.relative(directory, ".") || "."}/`;
   const stylesheet = `<link rel="stylesheet" href="${assetPrefix}styles.css">`;
   const script = `<script src="${assetPrefix}copy.js"></script>`;
   if (!source.includes(stylesheet) || !source.includes(script)) {
@@ -39,8 +75,20 @@ for (const [page, assetPrefix] of [["index.html", "./"], ["ja/index.html", "../"
   for (const [path, versionedPath] of fontPaths) {
     html = html.replaceAll(path, versionedPath);
   }
+  await mkdir(`${output}/${directory}`, { recursive: true });
   await writeFile(`${output}/${page}`, html);
 }
+
+const sitemapEntries = [...canonicalUrls].sort().map((url) => {
+  const escaped = url.replaceAll("&", "&amp;").replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
+  return `  <url><loc>${escaped}</loc></url>`;
+});
+await writeFile(`${output}/sitemap.xml`, `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${sitemapEntries.join("\n")}
+</urlset>
+`);
 
 function cspHash(content) {
   return `'sha256-${createHash("sha256").update(content).digest("base64")}'`;
@@ -60,6 +108,11 @@ const policy = [
   "trusted-types 'none'",
 ];
 
+const pageHeaders = [...markdownPages.keys()].map((path) => `${path}
+  Content-Signal: ${contentSignal}
+  Vary: Accept
+`).join("\n");
+
 await writeFile(`${output}/_headers`, `/*
   Content-Security-Policy: ${policy.join("; ")}
   Cross-Origin-Opener-Policy: same-origin
@@ -67,8 +120,34 @@ await writeFile(`${output}/_headers`, `/*
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
 
+${pageHeaders}
 /fonts/*.woff2
   Cache-Control: public, max-age=31536000, immutable
 `);
+
+const root = process.cwd();
+const buildContext = { isPreview: false };
+const { config } = await loadAndParseConfig("cloudflare.config.ts", buildContext);
+const worker = config.worker;
+worker.assets = { ...worker.assets, runWorkerFirst: [...markdownPages.keys()] };
+const mainModule = basename(worker.entrypoint);
+await cleanBuildOutputDir(root);
+const bundle = getWorkerBundleDir(root);
+await mkdir(bundle, { recursive: true });
+await Promise.all([
+  copyFile(worker.entrypoint, `${bundle}/${mainModule}`),
+  writeFile(`${bundle}/markdown.mjs`, `export const pages = ${JSON.stringify(Object.fromEntries(markdownPages))};\nexport const contentSignal = ${JSON.stringify(contentSignal)};\n`),
+  writeAssets({ root, sourceDirectory: output }),
+  writeWorkerConfig({
+    root,
+    config: worker,
+    manifest: {
+      type: "complete",
+      mainModule,
+      modules: { [mainModule]: { type: "esm" }, "markdown.mjs": { type: "esm" } },
+    },
+  }),
+  writeRootConfig({ root, settings: config.settings, buildContext }),
+]);
 
 console.log(`./${output}`);

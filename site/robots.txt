@@ -1,0 +1,31 @@
+User-agent: *
+Allow: /
+Content-Signal: ai-train=no, search=yes, ai-input=no
+
+# Search indexing
+User-agent: OAI-SearchBot
+User-agent: Claude-SearchBot
+User-agent: PerplexityBot
+User-agent: Amzn-SearchBot
+User-agent: DuckAssistBot
+User-agent: Meta-WebIndexer
+Allow: /
+
+# Training, mixed-use crawlers, and user-triggered AI retrieval
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: Claude-Web
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: CCBot
+User-agent: Bytespider
+User-agent: Amazonbot
+User-agent: ChatGPT-User
+User-agent: Claude-User
+User-agent: Perplexity-User
+User-agent: Amzn-User
+User-agent: Meta-ExternalFetcher
+User-agent: MistralAI-User
+Disallow: /
+
+Sitemap: https://audacity-tools.asari194617.com/sitemap.xml
