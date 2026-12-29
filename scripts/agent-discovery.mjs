@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import {
-  apiAudience, discoveryLinks, jwtBearerGrant, maxQueryLength, mcpName,
+  discoveryLinks, jwtBearerGrant, maxQueryLength, mcpName,
   paths, scope, siteOrigin, tokenAudience, tokenLifetime, version,
 } from "../agent-config.mjs";
 
@@ -34,7 +34,7 @@ const guide = {
   properties: { url: { type: "string", format: "uri" }, title: text, language: text, markdown: text },
 };
 const protectedResource = {
-  resource: apiAudience,
+  resource: siteOrigin,
   resource_name: "Audacity Tools documentation",
   authorization_servers: [siteOrigin],
   scopes_supported: [scope],
