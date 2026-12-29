@@ -2,6 +2,12 @@
 
 This repository contains the English and Japanese pages for [Audacity Tools](https://github.com/asari194617/audacity-tools). Cloudflare Workers Static Assets serves the site at [audacity-tools.asari194617.com](https://audacity-tools.asari194617.com/).
 
+## Continuous deployment
+
+Cloudflare Workers Builds deploys pushes to `main` to the `audacity-tools` Worker. The build and deployment logs are under **Workers & Pages → audacity-tools → Builds**.
+
+The Worker connects to `asari194617/audacity-tools-web` with repository root `/` and previews disabled. Leave **Build command** empty and set **Deploy command** to `sh scripts/deploy-website.sh`. The build variables are `NODE_VERSION=24` and `SKIP_DEPENDENCY_INSTALL=1`. The script builds the site and deploys it with a pinned Cloudflare CLI version. [Cloudflare Workers Builds settings](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/)
+
 ## Preview locally
 
 Run these commands from the repository root with Node.js 24 LTS and Python 3.
