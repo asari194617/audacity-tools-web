@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { SignJWT } from "jose";
+import { decodeJwt, SignJWT } from "jose";
 import { jwtBearerGrant, mcpName, paths, scope, siteOrigin, tokenLifetime } from "../agent-config.mjs";
 import worker from "../.cloudflare/output/v1/workers/default/bundle/worker.mjs";
 
@@ -51,14 +51,16 @@ test("anonymous registration issues a scoped token and the guides reject bad cre
   const response = await authorized(token.access_token);
   assert.equal(response.status, 200);
   assert.deepEqual((await response.json()).guides.map(({ language }) => language), ["en", "ja"]);
-  const wrongAudience = await new SignJWT({ scope }).setProtectedHeader({ alg: "HS256", typ: "JWT" })
-    .setIssuer(siteOrigin).setAudience(siteOrigin + "/other")
+  const tokenForAudience = (audience) => new SignJWT({ scope }).setProtectedHeader({ alg: "HS256", typ: "JWT" })
+    .setIssuer(siteOrigin).setAudience(audience)
     .setIssuedAt().setExpirationTime("1m").setJti("test").sign(secret);
-  assert.equal((await authorized(wrongAudience)).status, 401);
+  assert.equal((await authorized(await tokenForAudience(siteOrigin + paths.api))).status, 200);
+  assert.equal((await authorized(await tokenForAudience(siteOrigin + "/other"))).status, 401);
 });
 
 test("Auth.md metadata leads to an assertion exchange for a guide token", async () => {
   const resource = await jsonAsset(paths.resourceMetadata);
+  assert.equal(resource.resource, siteOrigin);
   const issuer = await jsonAsset(paths.issuerMetadata);
   assert.deepEqual(resource.authorization_servers, [issuer.issuer]);
   const identity = await fetchRoute(new URL(issuer.agent_auth.identity_endpoint).pathname, post({ type: "anonymous" }));
@@ -73,6 +75,7 @@ test("Auth.md metadata leads to an assertion exchange for a guide token", async 
   const response = await exchange(identity_assertion);
   assert.equal(response.status, 200);
   const { access_token } = await response.json();
+  assert.equal(decodeJwt(access_token).aud, resource.resource);
   assert.equal((await resourceRequest(access_token)).status, 200);
   assert.equal((await exchange(access_token)).status, 400);
 });

@@ -3,7 +3,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { base64url, jwtVerify, SignJWT } from "jose";
 import { z } from "zod";
 import {
-  apiAudience, assertionLifetime, jwtBearerGrant, maxQueryLength, mcpName,
+  apiURL, assertionLifetime, jwtBearerGrant, maxQueryLength, mcpName,
   paths, scope, siteOrigin, tokenAudience, tokenLifetime, version,
 } from "./agent-config.mjs";
 import { guides, searchGuides } from "./guide-search.mjs";
@@ -87,7 +87,7 @@ async function issueAccessToken(key, subject) {
   const access_token = await new SignJWT({ scope })
     .setProtectedHeader({ alg: "HS256", typ: "JWT" })
     .setIssuer(siteOrigin)
-    .setAudience(apiAudience)
+    .setAudience(siteOrigin)
     .setSubject(subject)
     .setIssuedAt()
     .setExpirationTime(`${tokenLifetime}s`)
@@ -162,7 +162,8 @@ async function readGuides(request, env) {
       const { payload } = await jwtVerify(token, key, {
         algorithms: ["HS256"],
         issuer: siteOrigin,
-        audience: apiAudience,
+        // Tokens issued before the resource identifier changed expire normally.
+        audience: [siteOrigin, apiURL],
         typ: "JWT",
         requiredClaims: ["exp", "iat", "jti"],
         maxTokenAge: tokenLifetime,
