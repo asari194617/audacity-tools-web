@@ -14,9 +14,10 @@ import TurndownService from "turndown";
 import { agentRoutes, discoveryLinks, searchDiscovery, siteOrigin } from "../agent-config.mjs";
 import { agentDiscoveryHeaders, writeAgentDiscovery } from "./agent-discovery.mjs";
 
-const [sourceStyles, sourceScript, robots] = await Promise.all([
+const [sourceStyles, copyScript, webMCP, robots] = await Promise.all([
   readFile("site/styles.css", "utf8"),
   readFile("site/copy.js", "utf8"),
+  readFile("site/webmcp.js", "utf8"),
   readFile("site/robots.txt", "utf8"),
 ]);
 const contentSignal = robots.match(/^Content-Signal:[ \t]*(.+)$/im)?.[1].trim();
@@ -44,7 +45,7 @@ for (const [name, license] of [["open-sans-latin", "open-sans"], ["noto-sans-jp"
 }
 
 const inlineStyles = `\n${styles.replaceAll("\r\n", "\n").trim()}\n`;
-const inlineScript = `\n${sourceScript.replaceAll("\r\n", "\n").trim()}\n`;
+const inlineScript = `\n${[copyScript, webMCP].map((script) => script.replaceAll("\r\n", "\n").trim()).join("\n")}\n`;
 const canonicalUrls = new Set();
 const markdownPages = new Map();
 const turndown = new TurndownService({ headingStyle: "atx", codeBlockStyle: "fenced" });

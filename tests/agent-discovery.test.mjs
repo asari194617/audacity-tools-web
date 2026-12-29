@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
+import { runInNewContext } from "node:vm";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { decodeJwt, SignJWT } from "jose";
@@ -79,6 +80,54 @@ test("Auth.md metadata leads to an assertion exchange for a guide token", async 
   assert.equal((await resourceRequest(access_token)).status, 200);
   assert.equal((await exchange(access_token)).status, 400);
 });
+
+test("Poppy discovery advertises signed-out browsing and preserves anonymous guide access", async () => {
+  const manifest = await jsonAsset(paths.poppy);
+  assert.deepEqual(manifest, {
+    protocol_version: "1.0",
+    organization: { name: "Audacity Tools", domain: new URL(siteOrigin).hostname },
+    auth: { disabled: true },
+    web: {},
+  });
+  const issuer = await jsonAsset(paths.issuerMetadata);
+  assert.deepEqual(issuer.protected_resources, [siteOrigin]);
+  assert.equal(issuer.revocation_endpoint, siteOrigin + paths.revoke);
+  const form = (body) => ({ method: "POST", body: new URLSearchParams(body) });
+  const refresh = await fetchRoute(paths.token, form({ grant_type: "refresh_token", refresh_token: "unknown" }));
+  assert.equal(refresh.status, 400);
+  assert.equal((await refresh.json()).error, "invalid_grant");
+  assert.equal((await fetchRoute(paths.revoke, form({ token: "unknown", token_type_hint: "refresh_token" }))).status, 200);
+  const registration = await fetchRoute(paths.register, post({ method: "anonymous" }));
+  const { access_token } = await registration.json();
+  const revoke = await fetchRoute(paths.revoke, form({ token: access_token }));
+  assert.equal(revoke.status, 400);
+  assert.equal((await revoke.json()).error, "unsupported_token_type");
+});
+
+for (const browserAPI of ["toolManager", "modelContext"]) {
+  test(`the built page registers a working guide search via ${browserAPI}`, async () => {
+    const html = await asset("/index.html");
+    const script = html.match(/<script>([\s\S]+?)<\/script>/)?.[1];
+    assert.ok(script);
+    let tool;
+    const registry = { registerTool(value) { tool = value; } };
+    const browser = { addEventListener() {} };
+    const document = { querySelector: () => ({ getAttribute: () => "setup" }), getElementById() {} };
+    if (browserAPI === "toolManager") browser.toolManager = registry;
+    else document.modelContext = registry;
+    await runInNewContext(script, {
+      AbortController, URLSearchParams, window: browser, document, navigator: {},
+      fetch: async (path, options) => {
+        assert.equal(path, "/.well-known/search?q=Homebrew");
+        assert.equal(options.credentials, "omit");
+        return fetchRoute(path);
+      },
+    });
+    assert.equal(tool?.name, "search_guides");
+    const result = await tool.execute({ query: " Homebrew " });
+    assert.match((result.structuredContent ?? result).markdown, /Homebrew/);
+  });
+}
 
 test("Search for Agents and A2A return relevant text from the guides", async () => {
   const search = await fetchRoute(paths.search + "?q=install");

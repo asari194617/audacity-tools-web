@@ -10,8 +10,10 @@ export const paths = {
   register: "/api/v1/agent-registration",
   identity: "/agent/identity",
   token: "/oauth2/token",
+  revoke: "/oauth2/revoke",
   resourceMetadata: "/.well-known/oauth-protected-resource",
   issuerMetadata: "/.well-known/oauth-authorization-server",
+  poppy: "/.well-known/poppy.json",
   health: "/api/v1/health",
   search: "/.well-known/search",
   mcp: "/mcp",
@@ -24,7 +26,7 @@ export const paths = {
 };
 
 export const agentRoutes = [
-  paths.api, paths.guides, paths.register, paths.identity, paths.token,
+  paths.api, paths.guides, paths.register, paths.identity, paths.token, paths.revoke,
   paths.health, paths.search, paths.mcp, paths.a2a,
 ];
 
