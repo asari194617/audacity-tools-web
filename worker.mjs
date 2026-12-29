@@ -1,4 +1,6 @@
 import { contentSignal, pages } from "./markdown.mjs";
+import { handleAgentRoute } from "./agent-api.mjs";
+import { agentRoutes, discoveryLinks } from "./agent-config.mjs";
 
 function acceptsMarkdown(accept) {
   const quality = new Map();
@@ -17,7 +19,9 @@ function acceptsMarkdown(accept) {
 
 export default {
   fetch(request, env) {
-    const { pathname } = new URL(request.url);
+    const url = new URL(request.url);
+    const { pathname } = url;
+    if (agentRoutes.includes(pathname)) return handleAgentRoute(request, env, url);
     if ((request.method === "GET" || request.method === "HEAD") &&
         Object.hasOwn(pages, pathname) && acceptsMarkdown(request.headers.get("Accept") ?? "")) {
       return new Response(request.method === "HEAD" ? null : pages[pathname], {
@@ -25,6 +29,7 @@ export default {
           "Cache-Control": "public, max-age=0, must-revalidate",
           "Content-Signal": contentSignal,
           "Content-Type": "text/markdown; charset=utf-8",
+          "Link": discoveryLinks,
           "Strict-Transport-Security": "max-age=31536000",
           "Vary": "Accept",
           "X-Content-Type-Options": "nosniff",

@@ -9,9 +9,11 @@ import {
   writeWorkerConfig,
 } from "@cloudflare/build-output-utils";
 import { loadAndParseConfig } from "@cloudflare/config";
+import { build } from "esbuild";
 import TurndownService from "turndown";
+import { agentRoutes, discoveryLinks, paths, siteOrigin } from "../agent-config.mjs";
+import { agentDiscoveryHeaders, writeAgentDiscovery } from "./agent-discovery.mjs";
 
-const siteOrigin = "https://audacity-tools.asari194617.com";
 const [sourceStyles, sourceScript, robots] = await Promise.all([
   readFile("site/styles.css", "utf8"),
   readFile("site/copy.js", "utf8"),
@@ -71,7 +73,12 @@ for (const page of pages.sort()) {
   }
   let html = source
     .replace(stylesheet, () => `<style>${inlineStyles}</style>`)
-    .replace(script, () => `<script>${inlineScript}</script>`);
+    .replace(script, () => `<script>${inlineScript}</script>`)
+    .replace("</head>", `  <meta name="agent:instructions" content="Search the public Audacity Tools guides in Markdown.">
+  <meta name="agent:endpoint" content="${siteOrigin}${paths.search}?q={query}">
+  <meta name="agent:method" content="GET">
+  <meta name="agent:documentation" content="${siteOrigin}${paths.docs}">
+</head>`);
   for (const [path, versionedPath] of fontPaths) {
     html = html.replaceAll(path, versionedPath);
   }
@@ -110,6 +117,7 @@ const policy = [
 
 const pageHeaders = [...markdownPages.keys()].map((path) => `${path}
   Content-Signal: ${contentSignal}
+  Link: ${discoveryLinks}
   Vary: Accept
 `).join("\n");
 
@@ -121,6 +129,7 @@ await writeFile(`${output}/_headers`, `/*
   X-Frame-Options: DENY
 
 ${pageHeaders}
+${agentDiscoveryHeaders}
 /fonts/*.woff2
   Cache-Control: public, max-age=31536000, immutable
 `);
@@ -129,15 +138,24 @@ const root = process.cwd();
 const buildContext = { isPreview: false };
 const { config } = await loadAndParseConfig("cloudflare.config.ts", buildContext);
 const worker = config.worker;
-worker.assets = { ...worker.assets, runWorkerFirst: [...markdownPages.keys()] };
+worker.assets = { ...worker.assets, runWorkerFirst: [...markdownPages.keys(), ...agentRoutes] };
 const mainModule = basename(worker.entrypoint);
 await cleanBuildOutputDir(root);
 const bundle = getWorkerBundleDir(root);
 await mkdir(bundle, { recursive: true });
 await Promise.all([
-  copyFile(worker.entrypoint, `${bundle}/${mainModule}`),
+  build({
+    entryPoints: [worker.entrypoint],
+    outfile: `${bundle}/${mainModule}`,
+    bundle: true,
+    format: "esm",
+    platform: "browser",
+    target: "es2023",
+    external: ["./markdown.mjs"],
+    minify: true,
+  }),
   writeFile(`${bundle}/markdown.mjs`, `export const pages = ${JSON.stringify(Object.fromEntries(markdownPages))};\nexport const contentSignal = ${JSON.stringify(contentSignal)};\n`),
-  writeAssets({ root, sourceDirectory: output }),
+  writeAgentDiscovery(output).then(() => writeAssets({ root, sourceDirectory: output })),
   writeWorkerConfig({
     root,
     config: worker,

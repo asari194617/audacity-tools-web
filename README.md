@@ -14,6 +14,13 @@ site_output=$(node scripts/build-website.mjs) &&
 
 Open [localhost:8080](http://localhost:8080/) for English or [localhost:8080/ja/](http://localhost:8080/ja/) for Japanese.
 
+## Agent interfaces
+
+The [agent documentation](https://audacity-tools.asari194617.com/agents.md)
+covers guide search, the API catalog, anonymous documentation credentials, and
+the public MCP and A2A search interfaces. Run `npm test` to build and test
+the Worker and its discovery documents.
+
 ## Deploy
 
 Install the [Cloudflare CLI](https://developers.cloudflare.com/cf/get-started/) and sign in to the account that manages `asari194617.com`.
@@ -28,3 +35,12 @@ npm run build &&
 ```
 
 The [Cloudflare configuration](cloudflare.config.ts) connects the custom domain. The [Japanese deployment and font guide](docs/website.md) explains the crawl policy, Markdown responses, and how to update the self-hosted fonts.
+
+Cloudflare Workers Builds connects to this repository at root `/`, with `main`
+as the production branch and previews disabled. Set the deploy command to
+`sh scripts/deploy-website.sh`, leave the build command empty, and set
+`NODE_VERSION=24` and `SKIP_DEPENDENCY_INSTALL=1`.
+
+Provision `AGENT_DOCS_TOKEN_KEY` once as a Worker secret containing 32 random
+bytes in unpadded base64url format. Registration uses it to issue short-lived
+guide tokens. Cloudflare keeps the secret across subsequent deploys.
