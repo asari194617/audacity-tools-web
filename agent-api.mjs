@@ -126,6 +126,8 @@ async function exchangeIdentity(request, env) {
   const { text, error } = await readBody(request, "application/x-www-form-urlencoded");
   if (error) return apiJSON({ error: "invalid_request" }, error);
   const params = new URLSearchParams(text);
+  // The issuer has no Poppy sign-in and has never issued a refresh token.
+  if (params.get("grant_type") === "refresh_token") return apiJSON({ error: "invalid_grant" }, 400);
   if (params.get("grant_type") !== jwtBearerGrant) return apiJSON({ error: "unsupported_grant_type" }, 400);
   const assertions = params.getAll("assertion");
   if (assertions.length !== 1 || !assertions[0] || assertions[0].length > 2048) {
@@ -152,27 +154,43 @@ async function exchangeIdentity(request, env) {
   return apiJSON({ error: "invalid_grant" }, 400);
 }
 
+async function isAccessToken(token, key) {
+  try {
+    const { payload } = await jwtVerify(token, key, {
+      algorithms: ["HS256"],
+      issuer: siteOrigin,
+      // Tokens issued before the resource identifier changed expire normally.
+      audience: [siteOrigin, apiURL],
+      typ: "JWT",
+      requiredClaims: ["exp", "iat", "jti"],
+      maxTokenAge: tokenLifetime,
+    });
+    return payload.scope === scope;
+  } catch {
+    return false;
+  }
+}
+
+async function revokeToken(request, env) {
+  if (request.method !== "POST") return methodNotAllowed("POST");
+  const { text, error } = await readBody(request, "application/x-www-form-urlencoded");
+  if (error) return apiJSON({ error: "invalid_request" }, error);
+  const params = new URLSearchParams(text);
+  const tokens = params.getAll("token");
+  if (tokens.length !== 1 || !tokens[0]) return apiJSON({ error: "invalid_request" }, 400);
+  const key = signingKey(env);
+  if (params.get("token_type_hint") === "access_token" || (key && await isAccessToken(tokens[0], key))) {
+    return apiJSON({ error: "unsupported_token_type" }, 400);
+  }
+  return new Response(null, { headers: { "Cache-Control": "no-store" } });
+}
+
 async function readGuides(request, env) {
   if (request.method !== "GET") return methodNotAllowed("GET");
   const key = signingKey(env);
   if (!key) return apiJSON({ error: "guides_unavailable" }, 503);
   const token = request.headers.get("Authorization")?.match(/^Bearer ([A-Za-z0-9_.-]{1,2048})$/i)?.[1];
-  if (token) {
-    try {
-      const { payload } = await jwtVerify(token, key, {
-        algorithms: ["HS256"],
-        issuer: siteOrigin,
-        // Tokens issued before the resource identifier changed expire normally.
-        audience: [siteOrigin, apiURL],
-        typ: "JWT",
-        requiredClaims: ["exp", "iat", "jti"],
-        maxTokenAge: tokenLifetime,
-      });
-      if (payload.scope === scope) return apiJSON({ guides });
-    } catch {
-      // Use one response for missing, invalid, and expired credentials.
-    }
-  }
+  if (token && await isAccessToken(token, key)) return apiJSON({ guides });
   return apiJSON({ error: "unauthorized" }, 401, {
     "WWW-Authenticate": `Bearer realm="audacity-tools-docs", scope="${scope}", resource_metadata="${siteOrigin}${paths.resourceMetadata}"`,
   });
@@ -258,6 +276,7 @@ export function handleAgentRoute(request, env, url) {
     case paths.register: return registerAgent(request, env);
     case paths.identity: return issueIdentity(request, env);
     case paths.token: return exchangeIdentity(request, env);
+    case paths.revoke: return revokeToken(request, env);
     case paths.guides: return readGuides(request, env);
   }
   if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed("GET, HEAD");

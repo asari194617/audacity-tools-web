@@ -44,7 +44,9 @@ const protectedResource = {
 const issuerMetadata = {
   issuer: siteOrigin,
   token_endpoint: tokenAudience,
-  grant_types_supported: [jwtBearerGrant],
+  revocation_endpoint: url(paths.revoke),
+  protected_resources: [siteOrigin],
+  grant_types_supported: [jwtBearerGrant, "refresh_token"],
   token_endpoint_auth_methods_supported: ["none"],
   scopes_supported: [scope],
   agent_auth: {
@@ -147,6 +149,23 @@ const openapi = {
         },
       },
     },
+    [paths.revoke]: {
+      post: {
+        operationId: "revokeRefreshToken",
+        description: "The anonymous documentation flow issues no refresh tokens. Access tokens expire on their own.",
+        requestBody: {
+          required: true,
+          content: { "application/x-www-form-urlencoded": { schema: {
+            type: "object", required: ["token"],
+            properties: { token: text, token_type_hint: text },
+          } } },
+        },
+        responses: {
+          200: { description: "No refresh token remains active" },
+          400: { description: "Missing token or unsupported token type" },
+        },
+      },
+    },
     [paths.search]: {
       get: {
         operationId: "searchGuides",
@@ -207,6 +226,12 @@ export async function writeAgentDiscovery(output) {
     [paths.openapi, openapi],
     [paths.resourceMetadata, protectedResource],
     [paths.issuerMetadata, issuerMetadata],
+    [paths.poppy, {
+      protocol_version: "1.0",
+      organization: { name: "Audacity Tools", domain: new URL(siteOrigin).hostname },
+      auth: { disabled: true },
+      web: {},
+    }],
     [paths.mcpCard, {
       $schema: "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
       name: mcpName,

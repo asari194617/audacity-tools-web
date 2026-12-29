@@ -26,3 +26,10 @@ Find the JSON-RPC endpoint in the [agent card](/.well-known/agent-card.json).
 Call `SendMessage` with the `A2A-Version: 1.0` header and a user message
 containing a plain-text search query. The agent responds with a message
 containing matching guide sections.
+
+## Browser discovery
+
+WebMCP-capable browsers can run the read-only `search_guides` tool from the
+website. The [Poppy manifest](/.well-known/poppy.json) advertises signed-out
+browsing. The DNS-AID index at `_index._agents.audacity-tools.asari194617.com`
+points to the [AI catalog](/.well-known/ai-catalog.json).
