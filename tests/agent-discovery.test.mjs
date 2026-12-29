@@ -1,19 +1,28 @@
 import assert from "node:assert/strict";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { decodeJwt, SignJWT } from "jose";
-import { jwtBearerGrant, mcpName, paths, scope, siteOrigin, tokenLifetime } from "../agent-config.mjs";
+import { mcpName, paths, siteOrigin } from "../agent-config.mjs";
 import worker from "../.cloudflare/output/v1/workers/default/bundle/worker.mjs";
 
 const assets = new URL("../.cloudflare/output/v1/workers/default/assets/", import.meta.url);
-const secret = randomBytes(32);
-const env = { AGENT_DOCS_TOKEN_KEY: secret.toString("base64url") };
 const asset = (path) => readFile(new URL(path.slice(1), assets), "utf8");
 const jsonAsset = async (path) => JSON.parse(await asset(path));
+const env = {
+  ASSETS: {
+    async fetch(request) {
+      try {
+        return new Response(await asset(new URL(request.url).pathname));
+      } catch (error) {
+        if (error.code === "ENOENT") return new Response(null, { status: 404 });
+        throw error;
+      }
+    },
+  },
+};
 const fetchRoute = (path, init) => worker.fetch(new Request(new URL(path, siteOrigin), init), env);
 const post = (body, headers = {}) => ({
   method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body),
@@ -38,70 +47,30 @@ test("publishes a Linkset, a real API description, both agent cards, and a match
   assert.match((await fetchRoute("/", { headers: { Accept: "text/markdown" } })).headers.get("Link"), /rel="api-catalog"/);
 });
 
-test("anonymous registration issues a scoped token and the guides reject bad credentials", async () => {
-  assert.equal((await fetchRoute(paths.guides)).status, 401);
-  assert.equal((await fetchRoute(paths.register, post({ method: "email" }))).status, 400);
-  assert.equal((await fetchRoute(paths.register, post({ method: "anonymous", padding: " ".repeat(9000) }))).status, 413);
-  const registration = await fetchRoute(paths.register, post({ method: "anonymous" }));
-  assert.equal(registration.status, 200);
-  assert.equal(registration.headers.get("Cache-Control"), "no-store");
-  const token = await registration.json();
-  assert.equal(token.expires_in, tokenLifetime);
-  assert.equal(token.scope, scope);
-  const authorized = (credential) => fetchRoute(paths.guides, { headers: { Authorization: `Bearer ${credential}` } });
-  const response = await authorized(token.access_token);
+test("serves the published guides without a credential", async () => {
+  const response = await fetchRoute(paths.guides);
   assert.equal(response.status, 200);
   assert.deepEqual((await response.json()).guides.map(({ language }) => language), ["en", "ja"]);
-  const tokenForAudience = (audience) => new SignJWT({ scope }).setProtectedHeader({ alg: "HS256", typ: "JWT" })
-    .setIssuer(siteOrigin).setAudience(audience)
-    .setIssuedAt().setExpirationTime("1m").setJti("test").sign(secret);
-  assert.equal((await authorized(await tokenForAudience(siteOrigin + paths.api))).status, 200);
-  assert.equal((await authorized(await tokenForAudience(siteOrigin + "/other"))).status, 401);
+  assert.equal((await fetchRoute(paths.guides, { method: "POST" })).status, 405);
 });
 
-test("Auth.md metadata leads to an assertion exchange for a guide token", async () => {
-  const resource = await jsonAsset(paths.resourceMetadata);
-  assert.equal(resource.resource, siteOrigin);
-  const issuer = await jsonAsset(paths.issuerMetadata);
-  assert.deepEqual(resource.authorization_servers, [issuer.issuer]);
-  const identity = await fetchRoute(new URL(issuer.agent_auth.identity_endpoint).pathname, post({ type: "anonymous" }));
-  const { identity_assertion } = await identity.json();
-  assert.equal(identity.status, 200);
-  const exchange = (assertion) => fetchRoute(new URL(issuer.token_endpoint).pathname, {
-    method: "POST",
-    body: new URLSearchParams({ grant_type: jwtBearerGrant, assertion }),
-  });
-  const resourceRequest = (token) => fetchRoute(paths.guides, { headers: { Authorization: `Bearer ${token}` } });
-  assert.equal((await resourceRequest(identity_assertion)).status, 401);
-  const response = await exchange(identity_assertion);
-  assert.equal(response.status, 200);
-  const { access_token } = await response.json();
-  assert.equal(decodeJwt(access_token).aud, resource.resource);
-  assert.equal((await resourceRequest(access_token)).status, 200);
-  assert.equal((await exchange(access_token)).status, 400);
-});
-
-test("Poppy discovery advertises signed-out browsing and preserves anonymous guide access", async () => {
-  const manifest = await jsonAsset(paths.poppy);
-  assert.deepEqual(manifest, {
+test("removes anonymous authentication and publishes the signed-out Poppy manifest", async () => {
+  assert.deepEqual(await jsonAsset(paths.poppy), {
     protocol_version: "1.0",
     organization: { name: "Audacity Tools", domain: new URL(siteOrigin).hostname },
-    auth: { disabled: true },
     web: {},
   });
-  const issuer = await jsonAsset(paths.issuerMetadata);
-  assert.deepEqual(issuer.protected_resources, [siteOrigin]);
-  assert.equal(issuer.revocation_endpoint, siteOrigin + paths.revoke);
-  const form = (body) => ({ method: "POST", body: new URLSearchParams(body) });
-  const refresh = await fetchRoute(paths.token, form({ grant_type: "refresh_token", refresh_token: "unknown" }));
-  assert.equal(refresh.status, 400);
-  assert.equal((await refresh.json()).error, "invalid_grant");
-  assert.equal((await fetchRoute(paths.revoke, form({ token: "unknown", token_type_hint: "refresh_token" }))).status, 200);
-  const registration = await fetchRoute(paths.register, post({ method: "anonymous" }));
-  const { access_token } = await registration.json();
-  const revoke = await fetchRoute(paths.revoke, form({ token: access_token }));
-  assert.equal(revoke.status, 400);
-  assert.equal((await revoke.json()).error, "unsupported_token_type");
+  for (const path of [
+    "/auth.md",
+    "/.well-known/oauth-protected-resource",
+    "/.well-known/oauth-authorization-server",
+    "/agent/identity",
+    "/api/v1/agent-registration",
+    "/oauth2/token",
+    "/oauth2/revoke",
+  ]) {
+    assert.equal((await fetchRoute(path)).status, 404);
+  }
 });
 
 for (const browserAPI of ["toolManager", "modelContext"]) {
