@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Audacity Tools を使うと、macOS の CLI とローカル MCP サーバーで音声を解析・編集して書き出せます。">
+  <title>Audacity Tools</title>
+  <link rel="icon" href="/favicon.png" type="image/png" sizes="32x32">
+  <link rel="canonical" href="https://audacity-tools.asari194617.com/ja/">
+  <link rel="alternate" hreflang="en" href="https://audacity-tools.asari194617.com/">
+  <link rel="alternate" hreflang="ja" href="https://audacity-tools.asari194617.com/ja/">
+  <link rel="alternate" hreflang="x-default" href="https://audacity-tools.asari194617.com/">
+  <link rel="preload" href="/fonts/open-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/noto-sans-jp.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+  <main class="container">
+    <div class="intro">
+      <div class="intro-copy">
+        <h1>Audacity Tools</h1>
+        <ul class="description">
+          <li>macOS の CLI とローカル MCP サーバーで、WAV ファイルと Audacity プロジェクトを扱えます</li>
+          <li>Audacity アプリを起動せずに、音声を解析・編集して書き出せます</li>
+        </ul>
+        <div class="intro-links">
+          <a class="primary-link" href="https://github.com/asari194617/audacity-tools/blob/main/README.ja.md">使い方を読む</a>
+          <a href="https://github.com/asari194617/audacity-tools/releases">リリースを見る</a>
+          <a href="../" lang="en" hreflang="en">English</a>
+        </div>
+      </div>
+
+      <section class="install" id="install" aria-labelledby="install-title">
+        <h2 id="install-title">インストールする</h2>
+        <div class="command-block">
+          <button type="button" class="copy-button" aria-label="コマンドをコピー" title="コマンドをコピー"
+                  aria-controls="install-commands" data-copy-success="コマンドをコピーしました。"
+                  data-copy-error="コマンドを選択してコピーしてください。" hidden>
+            <span class="copy-icon" aria-hidden="true"></span>
+          </button>
+          <pre><code id="install-commands">brew tap asari194617/audacity-tools \
+  https://github.com/asari194617/audacity-tools.git
+brew install --cask \
+  asari194617/audacity-tools/audacity-tools
+
+audacity-cli --version
+audacity-mcp --version</code></pre>
+        </div>
+        <p class="copy-status" role="status"></p>
+        <p class="install-note">Homebrew 7 で承認を求められた場合は、<a href="https://github.com/asari194617/audacity-tools/blob/main/README.ja.md#インストール">インストール手順</a>を参照してください。</p>
+      </section>
+    </div>
+
+    <section class="features" aria-labelledby="features-title">
+      <h2 id="features-title">こんな操作ができます</h2>
+      <div class="feature-list">
+        <section>
+          <h3>WAV を一括で処理できます</h3>
+          <p>複数のファイルに対して、フィルターや音量調整、フェードなどの処理を並列で実行できます。</p>
+          <a href="https://github.com/asari194617/audacity-tools/blob/main/README.ja.md#gui-を使わずに-wav-ファイルを処理する">WAV の処理例を見る</a>
+        </section>
+        <section>
+          <h3>Audacity プロジェクトを編集できます</h3>
+          <p>保存済みの <code>.aup3</code> を確認・編集し、複数のプロジェクトを WAV に一括で書き出せます。</p>
+          <a href="https://github.com/asari194617/audacity-tools/blob/main/README.ja.md#audacity-プロジェクト-2-本を-wav-に一括で書き出す">一括書き出しの例を見る</a>
+        </section>
+        <section>
+          <h3>MCP クライアントから操作できます</h3>
+          <p>Codex などの MCP クライアントから、ローカルの音声ファイルやプロジェクトを扱えます。</p>
+          <a href="https://github.com/asari194617/audacity-tools/blob/main/docs/mcp-setup.md">MCP の設定を確認する</a>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>Audacity、Muse Group、OpenAI から独立したプロジェクトです。</p>
+      <a href="https://github.com/asari194617/audacity-tools">GitHub で見る</a>
+    </div>
+  </footer>
+  <script src="../copy.js"></script>
+</body>
+</html>

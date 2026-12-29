@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Use Audacity Tools to analyze, edit, and export audio on macOS with a CLI and local MCP server.">
+  <title>Audacity Tools</title>
+  <link rel="icon" href="/favicon.png" type="image/png" sizes="32x32">
+  <link rel="canonical" href="https://audacity-tools.asari194617.com/">
+  <link rel="alternate" hreflang="en" href="https://audacity-tools.asari194617.com/">
+  <link rel="alternate" hreflang="ja" href="https://audacity-tools.asari194617.com/ja/">
+  <link rel="alternate" hreflang="x-default" href="https://audacity-tools.asari194617.com/">
+  <link rel="preload" href="/fonts/open-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main class="container">
+    <div class="intro">
+      <div class="intro-copy">
+        <h1>Audacity Tools</h1>
+        <ul class="description">
+          <li>Use a macOS CLI and local MCP server to work with WAV files and Audacity projects</li>
+          <li>Analyze, edit, and export audio without opening the Audacity app</li>
+        </ul>
+        <div class="intro-links">
+          <a class="primary-link" href="https://github.com/asari194617/audacity-tools/blob/main/README.md">Read the guide</a>
+          <a href="https://github.com/asari194617/audacity-tools/releases">View releases</a>
+          <a href="./ja/" hreflang="ja">Japanese</a>
+        </div>
+      </div>
+
+      <section class="install" id="install" aria-labelledby="install-title">
+        <h2 id="install-title">Install</h2>
+        <div class="command-block">
+          <button type="button" class="copy-button" aria-label="Copy commands" title="Copy commands"
+                  aria-controls="install-commands" data-copy-success="Commands copied."
+                  data-copy-error="Select the commands to copy them manually." hidden>
+            <span class="copy-icon" aria-hidden="true"></span>
+          </button>
+          <pre><code id="install-commands">brew tap asari194617/audacity-tools \
+  https://github.com/asari194617/audacity-tools.git
+brew install --cask \
+  asari194617/audacity-tools/audacity-tools
+
+audacity-cli --version
+audacity-mcp --version</code></pre>
+        </div>
+        <p class="copy-status" role="status"></p>
+        <p class="install-note">If Homebrew 7 asks you to approve the cask, follow the <a href="https://github.com/asari194617/audacity-tools/blob/main/README.md#install">installation steps</a>.</p>
+      </section>
+    </div>
+
+    <section class="features" aria-labelledby="features-title">
+      <h2 id="features-title">What you can do</h2>
+      <div class="feature-list">
+        <section>
+          <h3>Process WAV files in batches</h3>
+          <p>Apply filters, adjust levels, and add fades to multiple files in parallel.</p>
+          <a href="https://github.com/asari194617/audacity-tools/blob/main/README.md#process-wav-files-without-the-gui">See a WAV processing example</a>
+        </section>
+        <section>
+          <h3>Edit Audacity projects</h3>
+          <p>Inspect and edit saved <code>.aup3</code> files, then export multiple projects to WAV in one batch.</p>
+          <a href="https://github.com/asari194617/audacity-tools/blob/main/README.md#batch-export-two-audacity-projects-to-wav">See a batch export example</a>
+        </section>
+        <section>
+          <h3>Connect an MCP client</h3>
+          <p>Work with local audio files and projects from Codex or another MCP client.</p>
+          <a href="https://github.com/asari194617/audacity-tools/blob/main/docs/mcp-setup.md">Set up your MCP client</a>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>Audacity Tools is independent of Audacity, Muse Group, and OpenAI.</p>
+      <a href="https://github.com/asari194617/audacity-tools">View on GitHub</a>
+    </div>
+  </footer>
+  <script src="./copy.js"></script>
+</body>
+</html>
