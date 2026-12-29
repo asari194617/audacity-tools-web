@@ -41,6 +41,4 @@ as the production branch and previews disabled. Set the deploy command to
 `sh scripts/deploy-website.sh`, leave the build command empty, and set
 `NODE_VERSION=24` and `SKIP_DEPENDENCY_INSTALL=1`.
 
-Provision `AGENT_DOCS_TOKEN_KEY` once as a Worker secret containing 32 random
-bytes in unpadded base64url format. Registration uses it to issue short-lived
-guide tokens. Cloudflare keeps the secret across subsequent deploys.
+The public guides are available as JSON from `GET /api/v1/guides`.

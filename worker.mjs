@@ -21,7 +21,7 @@ export default {
   fetch(request, env) {
     const url = new URL(request.url);
     const { pathname } = url;
-    if (agentRoutes.includes(pathname)) return handleAgentRoute(request, env, url);
+    if (agentRoutes.includes(pathname)) return handleAgentRoute(request, url);
     if ((request.method === "GET" || request.method === "HEAD") &&
         Object.hasOwn(pages, pathname) && acceptsMarkdown(request.headers.get("Accept") ?? "")) {
       return new Response(request.method === "HEAD" ? null : searchFrontMatter + pages[pathname], {

@@ -2,8 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import {
-  discoveryLinks, jwtBearerGrant, maxQueryLength, mcpName,
-  paths, scope, siteOrigin, tokenAudience, tokenLifetime, version,
+  maxQueryLength, mcpName, paths, siteOrigin, version,
 } from "../agent-config.mjs";
 
 const url = (path) => new URL(path, siteOrigin).href;
@@ -33,39 +32,6 @@ const guide = {
   required: ["url", "title", "language", "markdown"],
   properties: { url: { type: "string", format: "uri" }, title: text, language: text, markdown: text },
 };
-const protectedResource = {
-  resource: siteOrigin,
-  resource_name: "Audacity Tools documentation",
-  authorization_servers: [siteOrigin],
-  scopes_supported: [scope],
-  bearer_methods_supported: ["header"],
-  resource_documentation: url(paths.docs),
-};
-const issuerMetadata = {
-  issuer: siteOrigin,
-  token_endpoint: tokenAudience,
-  revocation_endpoint: url(paths.revoke),
-  protected_resources: [siteOrigin],
-  grant_types_supported: [jwtBearerGrant, "refresh_token"],
-  token_endpoint_auth_methods_supported: ["none"],
-  scopes_supported: [scope],
-  agent_auth: {
-    skill: url(paths.auth),
-    identity_endpoint: url(paths.identity),
-    register_uri: url(paths.register),
-    identity_types_supported: ["anonymous"],
-    anonymous: { credential_types_supported: ["access_token"] },
-  },
-};
-const token = {
-  type: "object",
-  required: ["access_token", "token_type", "expires_in", "scope"],
-  properties: {
-    access_token: text, token_type: { const: "Bearer" },
-    expires_in: { const: tokenLifetime }, scope: { const: scope },
-  },
-};
-
 const openapi = {
   openapi: "3.1.0",
   info: { title: "Audacity Tools documentation", version },
@@ -80,89 +46,15 @@ const openapi = {
         responses: { 200: jsonResponse("Service reachable", { type: "object", properties: { status: { const: "ok" } } }) },
       },
     },
-    [paths.register]: {
-      post: {
-        operationId: "registerDocumentationAgent",
-        summary: "Issue a short-lived anonymous documentation token",
-        requestBody: jsonBody({
-          type: "object",
-          required: ["method"],
-          properties: { method: { const: "anonymous" } },
-        }),
-        responses: {
-          200: jsonResponse("Documentation credential", token),
-          400: { description: "Invalid request or method" },
-          413: { description: "Request too large" },
-          415: { description: "Expected application/json" },
-          503: { description: "Registration unavailable" },
-        },
-      },
-    },
-    [paths.identity]: {
-      post: {
-        operationId: "registerAnonymousIdentity",
-        requestBody: jsonBody({ type: "object", required: ["type"], properties: { type: { const: "anonymous" } } }),
-        responses: {
-          200: jsonResponse("Short-lived registration assertion", {
-            type: "object",
-            required: ["registration_id", "registration_type", "identity_assertion", "assertion_expires", "pre_claim_scopes"],
-            properties: {
-              registration_id: text, registration_type: { const: "anonymous" },
-              identity_assertion: text, assertion_expires: { type: "string", format: "date-time" },
-              pre_claim_scopes: { type: "array", items: { const: scope } },
-            },
-          }),
-          400: { description: "Invalid request or unsupported identity type" },
-          503: { description: "Registration unavailable" },
-        },
-      },
-    },
-    [paths.token]: {
-      post: {
-        operationId: "exchangeIdentityAssertion",
-        requestBody: {
-          required: true,
-          content: { "application/x-www-form-urlencoded": { schema: {
-            type: "object", required: ["grant_type", "assertion"],
-            properties: { grant_type: { const: jwtBearerGrant }, assertion: text, scope: { const: scope } },
-          } } },
-        },
-        responses: {
-          200: jsonResponse("Documentation credential", token),
-          400: { description: "Invalid grant, assertion, or scope" },
-          503: { description: "Token exchange unavailable" },
-        },
-      },
-    },
     [paths.guides]: {
       get: {
         operationId: "getGuides",
-        security: [{ documentationToken: [] }],
         responses: {
           200: jsonResponse("English and Japanese guides", {
             type: "object",
             required: ["guides"],
             properties: { guides: { type: "array", items: guide } },
           }),
-          401: { description: "Missing or invalid documentation credential" },
-          503: { description: "Guides unavailable" },
-        },
-      },
-    },
-    [paths.revoke]: {
-      post: {
-        operationId: "revokeRefreshToken",
-        description: "The anonymous documentation flow issues no refresh tokens. Access tokens expire on their own.",
-        requestBody: {
-          required: true,
-          content: { "application/x-www-form-urlencoded": { schema: {
-            type: "object", required: ["token"],
-            properties: { token: text, token_type_hint: text },
-          } } },
-        },
-        responses: {
-          200: { description: "No refresh token remains active" },
-          400: { description: "Missing token or unsupported token type" },
         },
       },
     },
@@ -200,9 +92,6 @@ const openapi = {
       },
     },
   },
-  components: {
-    securitySchemes: { documentationToken: { type: "http", scheme: "bearer", bearerFormat: "JWT" } },
-  },
 };
 
 function apiEntry(path, title) {
@@ -224,12 +113,9 @@ export async function writeAgentDiscovery(output) {
       ],
     }],
     [paths.openapi, openapi],
-    [paths.resourceMetadata, protectedResource],
-    [paths.issuerMetadata, issuerMetadata],
     [paths.poppy, {
       protocol_version: "1.0",
       organization: { name: "Audacity Tools", domain: new URL(siteOrigin).hostname },
-      auth: { disabled: true },
       web: {},
     }],
     [paths.mcpCard, {
@@ -269,7 +155,6 @@ export async function writeAgentDiscovery(output) {
       }],
     }],
     [paths.skill, skill],
-    [paths.auth, await readFile("site/auth.md", "utf8")],
     [paths.docs, await readFile("site/agents.md", "utf8")],
   ]);
   await Promise.all([...files].map(async ([path, body]) => {
@@ -290,16 +175,6 @@ ${paths.mcpCard}
 
 ${paths.aiCatalog}
   Content-Type: application/ai-catalog+json
-
-${paths.resourceMetadata}
-  Content-Type: application/json
-
-${paths.issuerMetadata}
-  Content-Type: application/json
-
-${paths.auth}
-  Content-Type: text/markdown; charset=utf-8
-  Link: ${discoveryLinks}
 
 ${paths.docs}
   Content-Type: text/markdown; charset=utf-8

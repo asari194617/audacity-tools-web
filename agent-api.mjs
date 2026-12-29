@@ -1,16 +1,13 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { base64url, jwtVerify, SignJWT } from "jose";
 import { z } from "zod";
 import {
-  apiURL, assertionLifetime, jwtBearerGrant, maxQueryLength, mcpName,
-  paths, scope, siteOrigin, tokenAudience, tokenLifetime, version,
+  maxQueryLength, mcpName, paths, siteOrigin, version,
 } from "./agent-config.mjs";
 import { guides, searchGuides } from "./guide-search.mjs";
 
 const requestLimit = 8192;
 const querySchema = z.string().trim().min(1).max(maxQueryLength);
-const assertionType = "agent-registration+jwt";
 const publicHeaders = {
   "Content-Type": "text/markdown; charset=utf-8",
   "Cache-Control": "public, max-age=300",
@@ -64,136 +61,6 @@ async function readJSON(request) {
   } catch {
     return { error: 400 };
   }
-}
-
-function signingKey(env) {
-  const value = env.AGENT_DOCS_TOKEN_KEY;
-  if (typeof value !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(value)) return;
-  const key = base64url.decode(value);
-  if (key.length === 32) return key;
-}
-
-async function registerAgent(request, env) {
-  if (request.method !== "POST") return methodNotAllowed("POST");
-  const { body, error } = await readJSON(request);
-  if (error) return apiJSON({ error: "invalid_request" }, error);
-  if (body?.method !== "anonymous") return apiJSON({ error: "unsupported_registration_method" }, 400);
-  const key = signingKey(env);
-  if (!key) return apiJSON({ error: "registration_unavailable" }, 503);
-  return issueAccessToken(key, crypto.randomUUID());
-}
-
-async function issueAccessToken(key, subject) {
-  const access_token = await new SignJWT({ scope })
-    .setProtectedHeader({ alg: "HS256", typ: "JWT" })
-    .setIssuer(siteOrigin)
-    .setAudience(siteOrigin)
-    .setSubject(subject)
-    .setIssuedAt()
-    .setExpirationTime(`${tokenLifetime}s`)
-    .setJti(crypto.randomUUID())
-    .sign(key);
-  return apiJSON({ access_token, token_type: "Bearer", expires_in: tokenLifetime, scope });
-}
-
-async function issueIdentity(request, env) {
-  if (request.method !== "POST") return methodNotAllowed("POST");
-  const { body, error } = await readJSON(request);
-  if (error) return apiJSON({ error: "invalid_request" }, error);
-  if (body?.type !== "anonymous") return apiJSON({ error: "unsupported_registration_method" }, 400);
-  const key = signingKey(env);
-  if (!key) return apiJSON({ error: "registration_unavailable" }, 503);
-
-  const registration_id = crypto.randomUUID();
-  const expires = Math.floor(Date.now() / 1000) + assertionLifetime;
-  const identity_assertion = await new SignJWT({ scope })
-    .setProtectedHeader({ alg: "HS256", typ: assertionType })
-    .setIssuer(siteOrigin)
-    .setAudience(tokenAudience)
-    .setSubject(registration_id)
-    .setIssuedAt()
-    .setExpirationTime(expires)
-    .setJti(crypto.randomUUID())
-    .sign(key);
-  return apiJSON({
-    registration_id, registration_type: "anonymous", identity_assertion,
-    assertion_expires: new Date(expires * 1000).toISOString(), pre_claim_scopes: [scope],
-  });
-}
-
-async function exchangeIdentity(request, env) {
-  if (request.method !== "POST") return methodNotAllowed("POST");
-  const { text, error } = await readBody(request, "application/x-www-form-urlencoded");
-  if (error) return apiJSON({ error: "invalid_request" }, error);
-  const params = new URLSearchParams(text);
-  // The issuer has no Poppy sign-in and has never issued a refresh token.
-  if (params.get("grant_type") === "refresh_token") return apiJSON({ error: "invalid_grant" }, 400);
-  if (params.get("grant_type") !== jwtBearerGrant) return apiJSON({ error: "unsupported_grant_type" }, 400);
-  const assertions = params.getAll("assertion");
-  if (assertions.length !== 1 || !assertions[0] || assertions[0].length > 2048) {
-    return apiJSON({ error: "invalid_request" }, 400);
-  }
-  const requestedScope = params.get("scope");
-  if (requestedScope !== null && requestedScope !== scope) return apiJSON({ error: "invalid_scope" }, 400);
-  const key = signingKey(env);
-  if (!key) return apiJSON({ error: "temporarily_unavailable" }, 503);
-
-  try {
-    const { payload } = await jwtVerify(assertions[0], key, {
-      algorithms: ["HS256"],
-      issuer: siteOrigin,
-      audience: tokenAudience,
-      typ: assertionType,
-      requiredClaims: ["exp", "iat", "jti", "sub"],
-      maxTokenAge: assertionLifetime,
-    });
-    if (payload.scope === scope) return issueAccessToken(key, payload.sub);
-  } catch {
-    // Reject invalid or expired assertions without exposing verifier details.
-  }
-  return apiJSON({ error: "invalid_grant" }, 400);
-}
-
-async function isAccessToken(token, key) {
-  try {
-    const { payload } = await jwtVerify(token, key, {
-      algorithms: ["HS256"],
-      issuer: siteOrigin,
-      // Tokens issued before the resource identifier changed expire normally.
-      audience: [siteOrigin, apiURL],
-      typ: "JWT",
-      requiredClaims: ["exp", "iat", "jti"],
-      maxTokenAge: tokenLifetime,
-    });
-    return payload.scope === scope;
-  } catch {
-    return false;
-  }
-}
-
-async function revokeToken(request, env) {
-  if (request.method !== "POST") return methodNotAllowed("POST");
-  const { text, error } = await readBody(request, "application/x-www-form-urlencoded");
-  if (error) return apiJSON({ error: "invalid_request" }, error);
-  const params = new URLSearchParams(text);
-  const tokens = params.getAll("token");
-  if (tokens.length !== 1 || !tokens[0]) return apiJSON({ error: "invalid_request" }, 400);
-  const key = signingKey(env);
-  if (params.get("token_type_hint") === "access_token" || (key && await isAccessToken(tokens[0], key))) {
-    return apiJSON({ error: "unsupported_token_type" }, 400);
-  }
-  return new Response(null, { headers: { "Cache-Control": "no-store" } });
-}
-
-async function readGuides(request, env) {
-  if (request.method !== "GET") return methodNotAllowed("GET");
-  const key = signingKey(env);
-  if (!key) return apiJSON({ error: "guides_unavailable" }, 503);
-  const token = request.headers.get("Authorization")?.match(/^Bearer ([A-Za-z0-9_.-]{1,2048})$/i)?.[1];
-  if (token && await isAccessToken(token, key)) return apiJSON({ guides });
-  return apiJSON({ error: "unauthorized" }, 401, {
-    "WWW-Authenticate": `Bearer realm="audacity-tools-docs", scope="${scope}", resource_metadata="${siteOrigin}${paths.resourceMetadata}"`,
-  });
 }
 
 async function handleMcp(request) {
@@ -269,15 +136,12 @@ async function handleA2a(request) {
   });
 }
 
-export function handleAgentRoute(request, env, url) {
+export function handleAgentRoute(request, url) {
   switch (url.pathname) {
     case paths.mcp: return handleMcp(request);
     case paths.a2a: return handleA2a(request);
-    case paths.register: return registerAgent(request, env);
-    case paths.identity: return issueIdentity(request, env);
-    case paths.token: return exchangeIdentity(request, env);
-    case paths.revoke: return revokeToken(request, env);
-    case paths.guides: return readGuides(request, env);
+    case paths.guides:
+      return request.method === "GET" ? apiJSON({ guides }) : methodNotAllowed("GET");
   }
   if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed("GET, HEAD");
   const head = request.method === "HEAD";
@@ -298,7 +162,6 @@ export function handleAgentRoute(request, env, url) {
       return head ? new Response(null, { headers: { "Content-Type": "application/json" } }) : apiJSON({
         documentation: new URL(paths.docs, siteOrigin).href,
         openapi: new URL(paths.openapi, siteOrigin).href,
-        registration: new URL(paths.auth, siteOrigin).href,
       });
   }
 }

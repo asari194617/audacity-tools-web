@@ -8,9 +8,7 @@ and Japanese. Audio inspection, editing, and export run locally with the
 
 - Search both languages with `GET /.well-known/search?q=install`. Results
   contain relevant guide sections in Markdown.
-- Use [anonymous registration](/auth.md) to get a 15-minute read-only token,
-  then send it as a Bearer credential to `GET /api/v1/guides` to retrieve both
-  complete guides as JSON.
+- Download both complete public guides as JSON from `GET /api/v1/guides`.
 - Discover paths and request formats in the [OpenAPI document](/openapi.json).
   The [API catalog](/.well-known/api-catalog) lists all available transports.
 
