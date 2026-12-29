@@ -23,6 +23,16 @@ export const agentRoutes = [
   paths.api, paths.guides, paths.register, paths.health, paths.search, paths.mcp, paths.a2a,
 ];
 
+export const searchDiscovery = {
+  instructions: "Search the public Audacity Tools guides in Markdown.",
+  endpoint: `${siteOrigin}${paths.search}?q={query}`,
+  method: "GET",
+  documentation: `${siteOrigin}${paths.docs}`,
+};
+
+export const searchFrontMatter = `---\nagent:\n${Object.entries(searchDiscovery)
+  .map(([key, value]) => `  ${key}: ${JSON.stringify(value)}`).join("\n")}\n---\n\n`;
+
 export const discoveryLinks = [
   `<${paths.catalog}>; rel="api-catalog"; type="application/linkset+json"`,
   `<${paths.openapi}>; rel="service-desc"; type="application/json"`,

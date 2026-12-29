@@ -11,7 +11,7 @@ import {
 import { loadAndParseConfig } from "@cloudflare/config";
 import { build } from "esbuild";
 import TurndownService from "turndown";
-import { agentRoutes, discoveryLinks, paths, siteOrigin } from "../agent-config.mjs";
+import { agentRoutes, discoveryLinks, searchDiscovery, siteOrigin } from "../agent-config.mjs";
 import { agentDiscoveryHeaders, writeAgentDiscovery } from "./agent-discovery.mjs";
 
 const [sourceStyles, sourceScript, robots] = await Promise.all([
@@ -74,11 +74,8 @@ for (const page of pages.sort()) {
   let html = source
     .replace(stylesheet, () => `<style>${inlineStyles}</style>`)
     .replace(script, () => `<script>${inlineScript}</script>`)
-    .replace("</head>", `  <meta name="agent:instructions" content="Search the public Audacity Tools guides in Markdown.">
-  <meta name="agent:endpoint" content="${siteOrigin}${paths.search}?q={query}">
-  <meta name="agent:method" content="GET">
-  <meta name="agent:documentation" content="${siteOrigin}${paths.docs}">
-</head>`);
+    .replace("</head>", `${Object.entries(searchDiscovery)
+      .map(([name, value]) => `  <meta name="agent:${name}" content="${value}">`).join("\n")}\n</head>`);
   for (const [path, versionedPath] of fontPaths) {
     html = html.replaceAll(path, versionedPath);
   }

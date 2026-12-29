@@ -1,26 +1,43 @@
-# Audacity Tools auth.md
+# auth.md
 
-Agents can register for read-only access to the English and Japanese guides in
-the Audacity Tools documentation API.
+Audacity Tools supports agent registration for read-only access to its English
+and Japanese guides. The registration endpoint and resource server share
+`https://audacity-tools.asari194617.com`.
 
-## Registration
+## Step 1 — Register an anonymous agent
 
-The supported method is `anonymous`. No email, account, or upstream identity
-assertion is required.
+Supported identity type (`identity_types_supported`): `anonymous`.
+The registration endpoint (`register_uri`) issues a Bearer access token.
 
-Send a JSON POST to
-`https://audacity-tools.asari194617.com/api/v1/agent-registration` with the body
-`{"method":"anonymous"}` and `Content-Type: application/json`.
+```http
+POST /api/v1/agent-registration HTTP/1.1
+Host: audacity-tools.asari194617.com
+Content-Type: application/json
 
-The response contains `access_token`, `token_type` (`Bearer`), `expires_in`
-(900 seconds), and `scope` (`guides:read`). Register again when the token
-expires.
+{"method":"anonymous"}
+```
 
-## Credential use
+Response (200):
 
-Send `Authorization: Bearer <access_token>` with
-`GET https://audacity-tools.asari194617.com/api/v1/guides`. The token grants
-access to this documentation endpoint only. Local audio processing uses the
-CLI or stdio MCP server on the user's Mac.
+```json
+{
+  "access_token": "<documentation token>",
+  "token_type": "Bearer",
+  "expires_in": 900,
+  "scope": "guides:read"
+}
+```
+
+## Step 2 — Use the Bearer credential
+
+```http
+GET /api/v1/guides HTTP/1.1
+Host: audacity-tools.asari194617.com
+Authorization: Bearer <access_token>
+```
+
+Use the `guides:read` token for this documentation endpoint. Register again
+if you receive HTTP 401 after expiry. Local audio processing uses the CLI or
+stdio MCP server on the user's Mac.
 
 See the [API documentation](/agents.md) and [OpenAPI document](/openapi.json).
