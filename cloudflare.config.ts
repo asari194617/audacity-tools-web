@@ -7,7 +7,7 @@ export default {
     compatibilityDate: "2026-12-25",
     domains: ["audacity-tools.asari194617.com"],
     workersDev: false,
-    assets: { notFoundHandling: "none" },
+    assets: { notFoundHandling: "404-page" },
     env: { ASSETS: bindings.assets() },
   },
 };

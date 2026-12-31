@@ -29,6 +29,7 @@ await mkdir(".cloudflare", { recursive: true });
 const output = await mkdtemp(".cloudflare/site-");
 await mkdir(`${output}/fonts`);
 await copyFile("site/favicon.png", `${output}/favicon.png`);
+await copyFile("site/_redirects", `${output}/_redirects`);
 await writeFile(`${output}/robots.txt`, robots);
 
 let styles = sourceStyles;
@@ -144,10 +145,7 @@ const root = process.cwd();
 const buildContext = { isPreview: false };
 const { config } = await loadAndParseConfig("cloudflare.config.ts", buildContext);
 const worker = config.worker;
-worker.assets = {
-  ...worker.assets,
-  runWorkerFirst: [...markdownPages.keys(), ...agentRoutes, "/404", "/404.html"],
-};
+worker.assets = { ...worker.assets, runWorkerFirst: [...markdownPages.keys(), ...agentRoutes] };
 const mainModule = basename(worker.entrypoint);
 await cleanBuildOutputDir(root);
 const bundle = getWorkerBundleDir(root);

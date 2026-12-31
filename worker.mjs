@@ -18,12 +18,9 @@ function acceptsMarkdown(accept) {
 }
 
 export default {
-  async fetch(request, env) {
+  fetch(request, env) {
     const url = new URL(request.url);
     const { pathname } = url;
-    if (pathname === "/404" || pathname === "/404.html") {
-      return new Response(null, { status: 302, headers: { Location: "/not-found" } });
-    }
     if (agentRoutes.includes(pathname)) return handleAgentRoute(request, url);
     if ((request.method === "GET" || request.method === "HEAD") &&
         Object.hasOwn(pages, pathname) && acceptsMarkdown(request.headers.get("Accept") ?? "")) {
@@ -39,13 +36,6 @@ export default {
         },
       });
     }
-    const asset = await env.ASSETS.fetch(request);
-    if (asset.status !== 404) return asset;
-
-    const pageRequest = new Request(new URL("/404", url), {
-      method: request.method === "HEAD" ? "HEAD" : "GET",
-    });
-    const page = await env.ASSETS.fetch(pageRequest);
-    return page.ok ? new Response(page.body, { status: 404, headers: page.headers }) : asset;
+    return env.ASSETS.fetch(request);
   },
 };
