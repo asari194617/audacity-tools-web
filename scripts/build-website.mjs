@@ -29,6 +29,7 @@ await mkdir(".cloudflare", { recursive: true });
 const output = await mkdtemp(".cloudflare/site-");
 await mkdir(`${output}/fonts`);
 await copyFile("site/favicon.png", `${output}/favicon.png`);
+await copyFile("site/_redirects", `${output}/_redirects`);
 await writeFile(`${output}/robots.txt`, robots);
 
 let styles = sourceStyles;
@@ -54,6 +55,18 @@ turndown.remove(["head", "title", "script", "style", "button"]);
 const pages = await Array.fromAsync(glob("**/*.html", { cwd: "site" }));
 for (const page of pages.sort()) {
   const source = await readFile(`site/${page}`, "utf8");
+  const directory = posix.dirname(page);
+  const assetPrefix = `${posix.relative(directory, ".") || "."}/`;
+  const stylesheet = `<link rel="stylesheet" href="${assetPrefix}styles.css">`;
+  if (!source.includes(stylesheet)) {
+    throw new Error(`Missing stylesheet in site/${page}`);
+  }
+  const styledSource = source.replace(stylesheet, () => `<style>${inlineStyles}</style>`);
+  if (page === "404.html") {
+    await writeFile(`${output}/${page}`, styledSource);
+    continue;
+  }
+
   const href = source.match(/<link rel="canonical" href="([^"]+)"\s*\/?>/i)?.[1];
   const canonical = href && URL.parse(href);
   if (canonical?.origin !== siteOrigin) {
@@ -61,19 +74,15 @@ for (const page of pages.sort()) {
   }
   canonicalUrls.add(canonical.href);
 
-  const directory = posix.dirname(page);
   const route = `/${page.replace(/(^|\/)index\.html$/, "$1").replace(/\.html$/, "")}`;
   if (canonical.pathname === route) {
     markdownPages.set(route, `${turndown.turndown(source).trim()}\n`);
   }
-  const assetPrefix = `${posix.relative(directory, ".") || "."}/`;
-  const stylesheet = `<link rel="stylesheet" href="${assetPrefix}styles.css">`;
   const script = `<script src="${assetPrefix}copy.js"></script>`;
-  if (!source.includes(stylesheet) || !source.includes(script)) {
-    throw new Error(`Missing stylesheet or copy script in site/${page}`);
+  if (!source.includes(script)) {
+    throw new Error(`Missing copy script in site/${page}`);
   }
-  let html = source
-    .replace(stylesheet, () => `<style>${inlineStyles}</style>`)
+  let html = styledSource
     .replace(script, () => `<script>${inlineScript}</script>`)
     .replace("</head>", `${Object.entries(searchDiscovery)
       .map(([name, value]) => `  <meta name="agent:${name}" content="${value}">`).join("\n")}\n</head>`);

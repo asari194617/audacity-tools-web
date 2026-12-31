@@ -99,7 +99,16 @@ a:focus-visible, button:focus-visible {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
   gap: 2rem clamp(2rem, 6vw, 5rem);
+}
+
+.intro,
+.not-found {
   padding-block: clamp(3rem, 8vw, 6rem);
+}
+
+.not-found p {
+  margin-top: 1rem;
+  color: var(--muted);
 }
 
 h1 {
