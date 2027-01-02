@@ -18,3 +18,27 @@ Audacity projects. The website's remote MCP endpoint searches documentation.
    [dry-run validation](https://github.com/asari194617/audacity-tools/blob/main/docs/dry-run.md)
    for batch edits and write to new output paths. Check each job's result before
    reporting success.
+
+## Contribute to the project or website
+
+- Use AI assistance by default and verify its output before submitting. Follow
+  the [AI assistance policy](https://github.com/asari194617/audacity-tools/blob/main/CONTRIBUTING.md#ai-assistance)
+  and the [contribution guide](https://github.com/asari194617/audacity-tools/blob/main/CONTRIBUTING.md)
+  for English-language communication.
+- Use the [pull request template](https://github.com/asari194617/audacity-tools/blob/main/.github/pull_request_template.md)
+  and fill in the summary and validation. For issues, check for duplicates and
+  use the [bug report template](https://github.com/asari194617/audacity-tools/blob/main/.github/ISSUE_TEMPLATE/bug_report.md)
+  or [feature request template](https://github.com/asari194617/audacity-tools/blob/main/.github/ISSUE_TEMPLATE/feature_request.md).
+  For website contributions, use these same templates in
+  [audacity-tools-web](https://github.com/asari194617/audacity-tools-web) and
+  include the affected page URL and browser for website bugs.
+- Follow the [Code of Conduct](https://github.com/asari194617/audacity-tools/blob/main/CODE_OF_CONDUCT.md)
+  in project interactions and use the private reporting channel in the
+  [Security Policy](https://github.com/asari194617/audacity-tools/blob/main/SECURITY.md)
+  for vulnerabilities.
+- Use the [project accessibility guidance](https://github.com/asari194617/audacity-tools/blob/main/ACCESSIBILITY.md)
+  when preparing accessibility reports. For website changes, follow the
+  [website guide](https://github.com/asari194617/audacity-tools-web/blob/main/docs/website.md)
+  and comply with the [website license](https://github.com/asari194617/audacity-tools-web/blob/main/LICENSE)
+  and applicable [font licenses](https://github.com/asari194617/audacity-tools-web/tree/main/site/fonts)
+  when changing distributed assets.
